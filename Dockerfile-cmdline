@@ -2,7 +2,7 @@
 # This file is subject to the license terms contained
 # in the license file that is distributed with this file.
 
-ARG JAVA_BASE_IMAGE=openjdk:11.0.8-slim
+ARG JAVA_BASE_IMAGE=eclipse-temurin:11-jdk-jammy
 FROM ${JAVA_BASE_IMAGE}
 
 ARG POSTGRES_JDBC_DRIVER_VERSION
@@ -44,9 +44,7 @@ COPY scripts /
 
 COPY resources/postgresql-${POSTGRES_JDBC_DRIVER_VERSION}.jar /usr/src/jasperreports-server/buildomatic/conf_source/db/postgresql/jdbc
 
-RUN echo "apt-get" && \
-    echo "nameserver 8.8.8.8" | tee /etc/resolv.conf > /dev/null && \
-    chmod +x /*.sh && \
+RUN chmod +x /*.sh && \
     /installPackagesForJasperserver-ce-cmdline.sh && \
 	echo "finished installing packages" && \
 	cp -R /buildomatic /usr/src/jasperreports-server/buildomatic && \

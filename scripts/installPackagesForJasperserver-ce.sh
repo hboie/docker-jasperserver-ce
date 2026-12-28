@@ -42,7 +42,7 @@ case "$PACKAGE_MGR" in
 		;;
 	"apt_get" )
 		apt-get update
-		apt-get install -y --no-install-recommends apt-utils unzip xmlstarlet curl jq chromium
+		apt-get install -y --no-install-recommends apt-utils unzip xmlstarlet curl jq
 		apt-get clean
 		# apt-get install -y unzip xmlstarlet
 		rm -rf /var/lib/apt/lists/*

@@ -2,7 +2,7 @@
 # This file is subject to the license terms contained
 # in the license file that is distributed with this file.
 
-ARG TOMCAT_BASE_IMAGE=tomcat:9.0.39-jdk11-openjdk-buster
+ARG TOMCAT_BASE_IMAGE=tomcat:9.0-jdk11-temurin-jammy
 FROM ${TOMCAT_BASE_IMAGE}
 
 ARG DN_HOSTNAME
@@ -54,9 +54,8 @@ COPY scripts /
 # Copy JDBC Driver
 COPY resources/postgresql-${POSTGRES_JDBC_DRIVER_VERSION}.jar /usr/src/jasperreports-server/buildomatic/conf_source/db/postgresql/jdbc/
 
-RUN echo "nameserver 8.8.8.8" | tee /etc/resolv.conf > /dev/null && \
-    chmod +x /*.sh && \
-    /installPackagesForJasperserver-ce.sh > /dev/null && \
+RUN chmod +x /*.sh && \
+    /installPackagesForJasperserver-ce.sh && \
 	echo "finished installing packages" && \
     rm -rf $CATALINA_HOME/webapps/ROOT && \
     rm -rf $CATALINA_HOME/webapps/docs && \
