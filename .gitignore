@@ -32,3 +32,7 @@ Thumbs.db
 /pgdata
 
 TODO.txt
+
+# Font-Extension-JARs mit lizenzpflichtigen MS-Corefonts
+# (lokal mit assets/build-jasper-fonts.sh erzeugen)
+assets/libs/jasper-fonts-*.jar

@@ -48,8 +48,9 @@ COPY ${EXPLODED_INSTALLER_DIRECTORY}/buildomatic/lib /usr/src/jasperreports-serv
 
 COPY scripts /
 
-# Copy Fonts Extension lib
-# COPY assets/libs $CATALINA_HOME/webapps/jasperserver/WEB-INF/lib/
+# Copy Fonts Extension libs (open-sans aus dem Repo; jasper-fonts-*.jar wird lokal
+# mit assets/build-jasper-fonts.sh erzeugt und ist nicht im Git enthalten)
+COPY assets/libs $CATALINA_HOME/webapps/jasperserver/WEB-INF/lib/
 
 # Copy JDBC Driver
 COPY resources/postgresql-${POSTGRES_JDBC_DRIVER_VERSION}.jar /usr/src/jasperreports-server/buildomatic/conf_source/db/postgresql/jdbc/
