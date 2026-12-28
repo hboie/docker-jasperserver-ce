@@ -1,9 +1,19 @@
-version: '3.8'
+# Beispiel-/Test-Compose für die lokal gebauten Images.
+#
+# Images vorher bauen:
+#   ./prepare_jasperserver.sh
+#   ./assets/build-jasper-fonts.sh        (erzeugt assets/libs/jasper-fonts-1.0.0.jar)
+#   docker build -t jasperserver-ce:7.8.0 -f Dockerfile .
+#   docker build -t jasperserver-ce-init:7.8.0 -f Dockerfile-cmdline .
+#
+# Das produktive Deployment liegt im separaten Projekt "jasperserver-ce-deploy".
+# Diese Datei dient nur zum schnellen lokalen Test der gebauten Images
+# (Ports 11001/11443, Credentials aus jasper.env).
 
 services:
 
-  postgres:    
-    image: postgres:9.5.22
+  postgres:
+    image: postgres:13
     ports:
       - "5432:5432"
     volumes:
@@ -18,20 +28,21 @@ services:
       - "11001:8080"
       - "11443:8443"
     depends_on:
-      - jasperserver-init      
+      - jasperserver-init
     env_file: jasper.env
     environment:
       - DB_HOST=postgres
     volumes:
-      - jasper_webapp:/usr/local/tomcat/webapps/jasperserver
+      # Hinweis: bewusst KEIN Volume über webapps/jasperserver – sonst würde
+      # der alte Volume-Inhalt die Webapp (inkl. Font-JARs) aus neu gebauten
+      # Images verdecken.
       - jasper_home:/usr/local/share/jasperserver
-      - jasper_license:/usr/local/share/jasperserver/license 
+      - jasper_license:/usr/local/share/jasperserver/license
       - jasper_keystore:/usr/local/share/jasperserver/keystore
       - jasper_customization:/usr/local/share/jasperserver/customization
     networks:
       - reportsnet
     command: ["/entrypoint-ce.sh", "run"]
-#     command: ["/wait-for-container-to-exit.sh", "jasperserver-ce-init%3A7.8.0", "-t" , "30", "--", "/entrypoint-ce.sh", "run"]
 
   jasperserver-init:
     image: jasperserver-ce-init:7.8.0
@@ -47,7 +58,7 @@ services:
       - JRS_DBCONFIG_REGEN=true
     depends_on:
       - postgres
-    command: ["/wait-for-it.sh", "postgres:5432", "-t" , "30", "--", "/entrypoint-cmdline-ce.sh", "init"]
+    command: ["/wait-for-it.sh", "postgres:5432", "-t", "30", "--", "/entrypoint-cmdline-ce.sh", "init"]
     networks:
       - reportsnet
 
@@ -57,7 +68,6 @@ networks:
 volumes:
   pgdata:
   jasper_home:
-  jasper_webapp:
   jasper_license:
   jasper_keystore:
   jasper_customization:
