@@ -139,20 +139,6 @@ Init- und Webapp-Container teilen sich das Volume `jasper_keystore`
 aufgesetzt, muss auch das Keystore-Volume gelöscht werden (am einfachsten
 `docker compose down -v` für einen kompletten Neustart).
 
-### `POSTGRES_PASSWORD` wirkt nur bei der Erst-Initialisierung
-
-Existiert bereits ein `pgdata`-Volume, ignoriert Postgres ein geändertes Passwort aus
-der `.env`. Bei Auth-Fehlern (`password authentication failed`) entweder das Volume
-löschen oder das Passwort per `ALTER USER` in der laufenden Datenbank ändern.
-
-### Binärdateien und Git
-
-Die `.gitattributes` markiert `*.jar`, `*.ttf`, `*.zip` u. a. als `binary`. Ohne diese
-Markierung zerstört Gits Zeilenende-Normalisierung Binärdateien beim Checkout –
-Symptome sind dann z. B. `ClassNotFoundException` trotz vorhandener JAR oder
-`ZipException: invalid END header` beim Tomcat-Deployment. Verdächtige JARs lassen
-sich mit `unzip -t <datei>.jar` prüfen.
-
 ---
 
 ## Verzeichnisstruktur (Auszug)
