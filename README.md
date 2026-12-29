@@ -1,188 +1,183 @@
-# Introduction
+# docker-jasperserver-ce
 
-This repository is a fork of the [Robinyo/js-docker](https://github.com/Robinyo/js-docker) repository and has been 
-updated to include support for building, configuring, and running **PostgreSQL** and **TIBCO JasperReports Server Community Edition 7.8** in containers.
+Docker-Images für **TIBCO JasperReports Server Community Edition 7.8.0** mit PostgreSQL.
 
-Docker image for JasperServer Community Edition.  Please see [Jaspersoft Community](https://community.jaspersoft.com) for more information.
+Dieses Repository basiert auf [Robinyo/js-docker](https://github.com/Robinyo/js-docker)
+und wurde überarbeitet:
 
-# Support
-No warranty, explicit or implied, with usage of this repository.  As such, we don't offer any support for this project.
+* Download und Vorbereitung der JasperReports-Server-Distribution per Skript (`prepare_jasperserver.sh`)
+* Aktuelle, gepflegte Base-Images (`tomcat:9.0-jdk11-temurin-jammy`, `eclipse-temurin:11-jdk-jammy`)
+* Font-Extensions (Microsoft Core Fonts, Open Sans) werden direkt ins Image eingebacken
+* `.gitattributes` schützt Binärdateien (JARs, TTFs, ZIPs) vor Zeilenende-Konvertierung durch Git
 
-Please refer to the [Jaspersoft Forums](https://community.jaspersoft.com/questions) for support.
+Es werden **zwei Images** gebaut:
 
-# Important!!
+| Image | Dockerfile | Zweck |
+|---|---|---|
+| `jasperserver-ce:7.8.0` | `Dockerfile` | Tomcat mit der JasperReports-Server-Webapp |
+| `jasperserver-ce-init:7.8.0` | `Dockerfile-cmdline` | Init-/Cmdline-Container: legt Repository-Datenbank, Schema und Keystore an (buildomatic) |
 
-* JasperServer 7.8+ uses chrome/chromium for rendering, and phantomjs has been removed.  `scripts/installPackagesForJasperserver-ce.sh` takes care of installing all required packages.
-* The keystore files [must be shared](https://community.jaspersoft.com/wiki/getting-invalid-credential-when-trying-login-tibco-jasperreports-server-75-two-nodes-server) ([archive](https://web.archive.org/web/20201020194425/https://community.jaspersoft.com/wiki/getting-invalid-credential-when-trying-login-tibco-jasperreports-server-75-two-nodes-server)) across all containers, including the `init` container.
-* There are two dockerfiles for bulding CE images
-  * `Dockerfile` - used for building the JasperServer application image
-  * `Dockerfile-cmdline` - used for building the JasperServer init image.  The init image is used to create/init the database.
-* `jasper.env` contains the details for connecting to a postgres instance.
-* It appears that with 7.8 the `target` directory (`TIB_js-jrs-cp_7.8.0_bin.zip`/`jasperreports-server-cp-7.8.0-bin/target`) has been removed, and the libraries are now in the `TIB_js-jrs-cp_7.8.0_bin.zip`/`jasperreports-server-cp-7.8.0-bin/lib` directory.
-* Version 7.8 fails with an error upon startup because of issue [TIBCOSoftware/jasperreports-server-ce#15](https://github.com/TIBCOSoftware/jasperreports-server-ce/issues/15).  The script `scripts/unpackWARInstaller-ce.sh` unzips the resource and `jasperserver.war` and properly copies `scripts/resfactory.properties` to `resources/jasperreports-server-cp-7.8.0-bin/jasperserver/WEB-INF/classes`.  See the referenced issue and [Community Question 822153](https://community.jaspersoft.com/questions/822153/error-closing-context) ([archive](https://web.archive.org/web/20170706181813/https://community.jaspersoft.com/questions/822153/error-closing-context)) for why that file is needed.
-* The script `scripts/wait-for-container-to-exit.sh` from [Robinyo/js-docker](https://github.com/Robinyo/js-docker/blob/master/scripts/wait-for-container-to-exit.sh) effectively [polls](https://docs.docker.com/engine/api/v1.40/#operation/ContainerList) the `jasperreports-server-cmdline` container to determine when it completes (ie, database created and initialized).  Container names in Docker stacks [won't work](https://docs.docker.com/compose/compose-file/#container_name) since Docker creates dynamic names, and specifying the `container_name` attribute is just ignored.  This project changed that script to [inspect the image name](https://docs.docker.com/engine/api/v1.40/#operation/ImageList), **though the script remains untested**.  Below demonstrates the differences:
+Das produktive Deployment liegt im separaten Projekt **`jasperserver-ce-deploy`**
+(docker-compose, `.env.example` als Vorlage für die lokale `.env` mit den Zugangsdaten).
+Die `docker-compose.yml` in diesem Repo dient nur zum schnellen lokalen Test der
+gebauten Images.
 
-**Robinyo/js-docker** Way: 
+---
 
-`scripts/wait-for-container-to-exit.sh`:  
-```
-    INSPECT_CONTAINER=`curl --silent --unix-socket /var/run/docker.sock ${API_SERVER}/containers/${WAITFORIT_CONTAINER}/json`
-```
+## Voraussetzungen
 
-`docker-compose.yml`:  
-```yml
-  jasperreports-server:
-    command: ["/wait-for-container-to-exit.sh", "jasperreports-server-cmdline", "-t" , "30", "--", "/entrypoint-ce.sh", "run"]
-  jasperreports-server-cmdline:
-    container_name: jasperreports-server-cmdline
-```
-
-
-**This Project's** Way:
-
-`scripts/wait-for-container-to-exit.sh`:  
-```
-    INSPECT_CONTAINER=`curl --silent --unix-socket /var/run/docker.sock ${API_SERVER}/v1.40/containers/json?filters=%7B%22ancestor%22%3A%5B%22${WAITFORIT_CONTAINER}%22%5D%7D`
-```
-
-
-`docker-compose.yml`:  
-```yml
-  jasperreports-server:
-    command: ["/wait-for-container-to-exit.sh", "jasperserver-ce-init%3A7.8.0", "-t" , "30", "--", "/entrypoint-ce.sh", "run"]
-  jasperserver-init:
-    image: jasperserver-ce-init:7.8.0
-```
-
-In reality, though, because `scripts/wait-for-container-to-exit.sh` changes are untested, the `docker-compose.yml` looks like such:
-
-```yml
-  jasperreports-server:
-    command: ["/entrypoint-ce.sh", "run"]
-#     command: ["/wait-for-container-to-exit.sh", "jasperserver-ce-init%3A7.8.0", "-t" , "30", "--", "/entrypoint-ce.sh", "run"]
-```
-
-# Pre-built Docker image
-Prebuilt docker images are available at [agois/jasperserver-ce:7.8](https://hub.docker.com/r/agois/jasperserver-ce/) and [agois/jasperserver-ce-init:7.8](https://hub.docker.com/r/agois/jasperserver-ce-init/).
-
-# Building your own image
-Download the latest JasperServer (tested with 7.8) and put in `./resources`: [JasperServer CE Releases](http://community.jaspersoft.com/project/jasperreports-server/releases)
-
-Unpack and correct JasperServer:
+* Docker Engine mit Compose-Plugin (`docker compose`)
+* Benötigte Pakete auf dem Build-Host:
 
 ```bash
-cd scripts
-chmod +x unpackWARInstaller-ce.sh 
-./unpackWARInstaller-ce.sh 
+sudo apt update
+sudo apt install -y curl unzip
+
+# Für den Font-Build (build-jasper-fonts.sh):
+sudo apt install -y default-jdk ttf-mscorefonts-installer
 ```
 
-Build a new Docker image and store it in local Docker (run from root of this project);
+Hinweise:
+
+* `default-jdk` wird nur für das `jar`-Kommando des Font-Skripts gebraucht.
+* `ttf-mscorefonts-installer` lädt die Microsoft Core Fonts (Arial, Times New Roman,
+  Courier New, Verdana, Georgia, Trebuchet MS, Comic Sans MS, Impact, Andale Mono, Webdings)
+  von SourceForge und installiert sie nach `/usr/share/fonts/truetype/msttcorefonts`.
+  Bei der Installation muss die Microsoft-EULA bestätigt werden.
+
+---
+
+## Schnellstart: In 4 Schritten zu laufenden Containern
+
+### 1. JasperReports-Server-Distribution vorbereiten
 
 ```bash
-docker build -t jasperserver-ce:7.8.0 -f Dockerfile . 
+./prepare_jasperserver.sh
+```
+
+Das Skript
+
+* lädt `TIB_js-jrs-cp_7.8.0_bin.zip` von SourceForge herunter
+  (übersprungen, falls die Datei schon in `resources/` liegt),
+* entpackt die Distribution nach `resources/jasperreports-server-cp-7.8.0-bin/`,
+* entpackt zusätzlich `jasperserver.war` in das Verzeichnis `jasperserver/`
+  (die Dockerfiles kopieren die Webapp als entpacktes Verzeichnis),
+* kopiert `resources/resfactory.properties` nach `jasperserver/WEB-INF/classes/`
+  (Workaround für [TIBCOSoftware/jasperreports-server-ce#15](https://github.com/TIBCOSoftware/jasperreports-server-ce/issues/15)),
+* prüft abschließend, dass die Webapp-Struktur vollständig ist (`WEB-INF/web.xml`).
+
+### 2. Microsoft-Font-Extension bauen
+
+```bash
+./assets/build-jasper-fonts.sh
+```
+
+Das Skript erzeugt aus den installierten MS Core Fonts die JasperReports-Font-Extension
+**`assets/libs/jasper-fonts-1.0.0.jar`** (inkl. `fonts.xml` mit PDF-Einbettung und
+Identity-H-Encoding). Das Arbeitsverzeichnis wird nach dem Lauf automatisch gelöscht;
+übrig bleibt nur die JAR.
+
+> **Wichtig:** Die JAR enthält lizenzpflichtige Microsoft-Schriften und wird deshalb
+> **nicht** ins Git eingecheckt (siehe `.gitignore`). Sie muss auf jedem Build-Host
+> einmal lokal erzeugt werden, **bevor** die Images gebaut werden.
+
+Die mitgelieferte Open-Sans-Extension (`assets/libs/open-sans-fonts-extension.jar`,
+Apache-2.0-lizenziert) liegt bereits im Repo und wird automatisch mit eingebaut.
+
+### 3. Docker-Images bauen
+
+```bash
+docker build -t jasperserver-ce:7.8.0 -f Dockerfile .
 docker build -t jasperserver-ce-init:7.8.0 -f Dockerfile-cmdline .
 ```
 
-Tag the local Docker image with the Docker Hub username/repo:version
+### 4. Stack starten
+
+Zum lokalen Test direkt in diesem Repo (Ports 11001/11443, Credentials aus `jasper.env`):
+
 ```bash
-docker tag jasperserver-ce:7.8.0 agois/jasperserver-ce:7.8.0
+docker compose up -d
+docker compose logs -f jasperserver-init   # Datenbank-Initialisierung beobachten
 ```
 
-Push new Docker image to Docker Hub
+Im Init-Log sollte u. a. erscheinen:
+
+```
+Initializing jasperserver repository database
+... create-js-db ... init-js-db-ce ... import-minimal-ce ... BUILD SUCCESSFUL
+```
+
+Danach startet die Webapp (erster Start dauert 1–3 Minuten):
+
+* URL: `http://localhost:11001/jasperserver`
+* Login: `jasperadmin` / `jasperadmin` → **Passwort nach dem ersten Login ändern!**
+
+### Produktives Deployment: `jasperserver-ce-deploy`
+
+Für den produktiven Betrieb das separate Projekt **`jasperserver-ce-deploy`** verwenden:
+
 ```bash
-docker push agois/jasperserver-ce:7.8.0
+cd ../jasperserver-ce-deploy
+cp .env.example .env     # Vorlage kopieren und sichere Passwörter eintragen
+docker compose up -d
+docker compose logs -f jasperserver-init
 ```
 
-# Adding fonts to Jasper Server
-In `docker-compose.yml`, add the fonts jars in the section `jasperserver`/`volumes`:
+Die `.env.example` enthält alle benötigten Variablen samt Hinweisen (z. B. warum
+`POSTGRES_DB` nicht auf `jasperserver` gesetzt werden darf); die lokale `.env` mit
+den echten Passwörtern ist dort per `.gitignore` ausgeschlossen. Der Stack läuft
+auf den Standard-Ports 8080/8443.
 
-```yml
-    volumes:
-      - ./jasper-fonts-1.0.0.jar:/usr/local/tomcat/webapps/jasperserver/WEB-INF/lib/jasper-fonts-1.0.0.jar
+---
+
+## Wichtige Hinweise / Stolpersteine
+
+### Keystore wird zwischen den Containern geteilt
+
+Init- und Webapp-Container teilen sich das Volume `jasper_keystore`
+(`.jrsks`/`.jrsksp`). Keystore und Datenbank gehören zusammen: Wird die Datenbank neu
+aufgesetzt, muss auch das Keystore-Volume gelöscht werden (am einfachsten
+`docker compose down -v` für einen kompletten Neustart).
+
+### `POSTGRES_PASSWORD` wirkt nur bei der Erst-Initialisierung
+
+Existiert bereits ein `pgdata`-Volume, ignoriert Postgres ein geändertes Passwort aus
+der `.env`. Bei Auth-Fehlern (`password authentication failed`) entweder das Volume
+löschen oder das Passwort per `ALTER USER` in der laufenden Datenbank ändern.
+
+### Binärdateien und Git
+
+Die `.gitattributes` markiert `*.jar`, `*.ttf`, `*.zip` u. a. als `binary`. Ohne diese
+Markierung zerstört Gits Zeilenende-Normalisierung Binärdateien beim Checkout –
+Symptome sind dann z. B. `ClassNotFoundException` trotz vorhandener JAR oder
+`ZipException: invalid END header` beim Tomcat-Deployment. Verdächtige JARs lassen
+sich mit `unzip -t <datei>.jar` prüfen.
+
+---
+
+## Verzeichnisstruktur (Auszug)
+
+```
+.
+├── Dockerfile                     # Webapp-Image (Tomcat + JasperReports Server)
+├── Dockerfile-cmdline             # Init-Image (buildomatic, DB-Anlage)
+├── docker-compose.yml             # Beispiel-/Test-Compose für die gebauten Images
+├── jasper.env                     # Umgebungsvariablen für den Test-Compose
+├── prepare_jasperserver.sh        # Download + Vorbereitung der JRS-Distribution
+├── assets/
+│   ├── build-jasper-fonts.sh      # erzeugt jasper-fonts-1.0.0.jar aus MS Core Fonts
+│   ├── fonts/open-sans/           # Open-Sans-TTFs (Apache 2.0)
+│   └── libs/                      # Font-Extension-JARs → WEB-INF/lib im Image
+├── resources/
+│   ├── postgresql-42.2.16.jar     # PostgreSQL-JDBC-Treiber
+│   ├── resfactory.properties      # Fix für Startup-Fehler (s. o.)
+│   └── jasperreports-server-cp-7.8.0-bin/   # von prepare_jasperserver.sh erzeugt
+└── scripts/                       # Entrypoints und Hilfsskripte der Container
 ```
 
-# Using with Docker Compose
-You can use our [agois/jasperserver-ce](https://hub.docker.com/r/agois/jasperserver-ce/)/[agois/jasperserver-ce-init](https://hub.docker.com/r/agois/jasperserver-ce-init/) or your custom images.
+---
 
-Deploy local services using your `docker-compose.yml`.
-```bash
-docker stack deploy -c docker-compose.yml jasperserver-ce
-```
+## Support
 
-Here is a sample `docker-compose.yml`:
-```
-version: '3.8'
-
-services:
-
-  postgres:    
-    image: postgres:9.5.22
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    networks:
-      - reportsnet
-    env_file: jasper.env
-
-  jasperserver:
-    image: jasperserver-ce:7.8.0
-    ports:
-      - "11001:8080"
-      - "11443:8443"
-    depends_on:
-      - jasperserver-init      
-    env_file: jasper.env
-    environment:
-      - DB_HOST=postgres
-    volumes:
-      - jasper_webapp:/usr/local/tomcat/webapps/jasperserver
-      - jasper_home:/usr/local/share/jasperserver
-      - jasper_license:/usr/local/share/jasperserver/license 
-      - jasper_keystore:/usr/local/share/jasperserver/keystore
-      - jasper_customization:/usr/local/share/jasperserver/customization
-    networks:
-      - reportsnet
-    command: ["/entrypoint-ce.sh", "run"]
-#     command: ["/wait-for-container-to-exit.sh", "jasperserver-ce-init", "-t" , "30", "--", "/entrypoint-ce.sh", "run"]
-
-  jasperserver-init:
-    image: jasperserver-ce-init:7.8.0
-    deploy:
-      restart_policy:
-        condition: none
-    env_file: jasper.env
-    volumes:
-      - jasper_init_home:/usr/local/share/jasperserver
-      - jasper_keystore:/usr/local/share/jasperserver/keystore
-    environment:
-      - DB_HOST=postgres
-      - JRS_DBCONFIG_REGEN=true
-    depends_on:
-      - postgres
-    command: ["/wait-for-it.sh", "postgres:5432", "-t" , "30", "--", "/entrypoint-cmdline-ce.sh", "init"]
-    networks:
-      - reportsnet
-
-networks:
-  reportsnet:
-
-volumes:
-  pgdata:
-  jasper_home:
-  jasper_webapp:
-  jasper_license:
-  jasper_keystore:
-  jasper_customization:
-  jasper_init_home:
-```
-
-*jasper.env*
-```
-DB_USER=postgres
-DB_PASSWORD=postgres
-DB_PORT=5432
-DB_NAME=jasperserver
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-```
+Keine Gewährleistung, keine Support-Zusagen. Fragen zu JasperReports Server:
+[Jaspersoft Community](https://community.jaspersoft.com).
